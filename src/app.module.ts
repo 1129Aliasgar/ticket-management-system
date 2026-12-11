@@ -19,6 +19,8 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter.
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { SecurityHeadersMiddleware } from './common/middleware/security-headers.middleware.js';
 import { RateLimitModule } from './core/rate-limit/rate-limit.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 
 @Module({
   imports: [
@@ -34,6 +36,8 @@ import { RateLimitModule } from './core/rate-limit/rate-limit.module.js';
     ContextModule,
     LoggerModule,
     RateLimitModule,
+    UsersModule,
+    AuthModule,
   ],
   providers: [
     {
