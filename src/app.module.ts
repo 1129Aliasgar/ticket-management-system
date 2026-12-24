@@ -25,6 +25,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter.
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { SecurityHeadersMiddleware } from './common/middleware/security-headers.middleware.js';
 
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
@@ -57,6 +58,7 @@ import { UsersModule } from './modules/users/users.module.js';
     CategoriesModule,
     TicketsModule,
     CommentsModule,
+    AnalyticsModule,
     AuthModule,
   ],
   providers: [
