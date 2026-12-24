@@ -1,14 +1,14 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
-import type { HydratedDocument } from 'mongoose';
+import type { HydratedDocument, Types } from 'mongoose';
 export type UserDocument = HydratedDocument<User>;
+export type UserEntity = User & { _id: Types.ObjectId };
 
 @Schema({
   collection: 'users',
   timestamps: true,
   versionKey: false,
 })
-  
 export class User {
   @Prop({
     type: String,
@@ -36,6 +36,12 @@ export class User {
   passwordHash!: string;
 
   @Prop({
+    type: Date,
+    default: null,
+  })
+  passwordChangedAt!: Date | null;
+
+  @Prop({
     type: Boolean,
     default: true,
   })
@@ -45,7 +51,6 @@ export class User {
     type: Date,
     default: null,
   })
-    
   lastLoginAt!: Date | null;
 
   createdAt!: Date;

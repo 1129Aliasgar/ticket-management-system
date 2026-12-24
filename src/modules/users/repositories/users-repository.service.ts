@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 
 import type { Model } from 'mongoose';
 
-import { User } from '../schemas/user.schema.js';
+import { User, type UserEntity } from '../schemas/user.schema.js';
 
 import type { CreateUser } from '../interfaces/create-user.interface.js';
 
@@ -14,30 +14,46 @@ export class UsersRepository {
     private readonly userModel: Model<User>,
   ) {}
 
-  async create(data: CreateUser) {
-    return this.userModel.create(data);
+  async create(data: CreateUser): Promise<UserEntity> {
+    const user = await this.userModel.create(data);
+    return user.toObject() as UserEntity;
   }
 
-  async findById(id: string) {
-    return this.userModel.findById(id).lean().exec();
+  async findById(id: string): Promise<UserEntity | null> {
+    return this.userModel.findById(id).lean<UserEntity>().exec();
   }
 
-  async findByEmail(email: string) {
+  async findByIdWithPassword(id: string): Promise<UserEntity | null> {
+    return this.userModel
+      .findById(id)
+      .select('+passwordHash')
+      .lean<UserEntity>()
+      .exec();
+  }
+
+  async findByIds(ids: string[]): Promise<UserEntity[]> {
+    return this.userModel
+      .find({ _id: { $in: ids } })
+      .lean<UserEntity[]>()
+      .exec();
+  }
+
+  async findByEmail(email: string): Promise<UserEntity | null> {
     return this.userModel
       .findOne({
         email: email.trim().toLowerCase(),
       })
-      .lean()
+      .lean<UserEntity>()
       .exec();
   }
 
-  async findByEmailWithPassword(email: string) {
+  async findByEmailWithPassword(email: string): Promise<UserEntity | null> {
     return this.userModel
       .findOne({
         email: email.trim().toLowerCase(),
       })
       .select('+passwordHash')
-      .lean()
+      .lean<UserEntity>()
       .exec();
   }
 
@@ -56,6 +72,20 @@ export class UsersRepository {
         {
           $set: {
             lastLoginAt: new Date(),
+          },
+        },
+      )
+      .exec();
+  }
+
+  async updatePassword(id: string, passwordHash: string) {
+    return this.userModel
+      .updateOne(
+        { _id: id },
+        {
+          $set: {
+            passwordHash,
+            passwordChangedAt: new Date(),
           },
         },
       )
