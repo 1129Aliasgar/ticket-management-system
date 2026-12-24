@@ -25,6 +25,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter.
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { SecurityHeadersMiddleware } from './common/middleware/security-headers.middleware.js';
 
+import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -46,6 +47,7 @@ import { UsersModule } from './modules/users/users.module.js';
     HealthModule,
     RateLimitModule,
     UsersModule,
+    AuditModule,
     OrganizationsModule,
     AuthModule,
   ],
