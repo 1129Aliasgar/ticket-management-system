@@ -1,0 +1,777 @@
+Verification target: http://localhost:5000
+Resetting only Redis keys matching resolve:rate-limit:* before each suite (localhost:6379)
+
+[throttle reset before basics: removed 0 key(s)]
+
+=== Health, prefix, docs, headers, error envelope ===
+PASS  GET /health/live returns raw 200 {status:ok}
+PASS  health response is not wrapped in success envelope
+PASS  security headers on health response
+PASS  GET /health/ready returns raw 200 with mongodb and redis up
+PASS  health routes stay outside /api/v1 (404)
+PASS  GET /docs serves Swagger UI HTML
+PASS  GET /docs-json returns generated OpenAPI 3 document
+PASS  OpenAPI includes all expected business, auth, and health paths
+PASS  OpenAPI defines cookie session security scheme named resolve_sid
+PASS  OpenAPI ticket create documents X-CSRF-Token header and error responses
+PASS  OpenAPI wraps success response in the standard envelope schema
+PASS  OpenAPI login and register are CSRF-exempt in docs
+PASS  OpenAPI error response schema is registered
+PASS  OpenAPI documents paginated list response schemas
+PASS  GET /docs-yaml serves YAML OpenAPI
+PASS  unknown route returns error envelope with 404
+PASS  error envelope includes request path and requestId
+PASS  malformed JSON body returns 400 envelope
+PASS  CORS preflight allows configured origin with credentials
+
+[throttle reset before auth: removed 0 key(s)]
+
+=== Registration ===
+PASS  register owner -> 201 success envelope
+PASS  register owner hides password material and returns user DTO
+PASS  register owner does not create a session or set a cookie
+PASS  register admin -> 201 success envelope
+PASS  register admin hides password material and returns user DTO
+PASS  register admin does not create a session or set a cookie
+PASS  register agent -> 201 success envelope
+PASS  register agent hides password material and returns user DTO
+PASS  register agent does not create a session or set a cookie
+PASS  register customer -> 201 success envelope
+PASS  register customer hides password material and returns user DTO
+PASS  register customer does not create a session or set a cookie
+PASS  register customer2 -> 201 success envelope
+PASS  register customer2 hides password material and returns user DTO
+PASS  register customer2 does not create a session or set a cookie
+PASS  register outsider -> 201 success envelope
+PASS  register outsider hides password material and returns user DTO
+PASS  register outsider does not create a session or set a cookie
+PASS  duplicate email (case/space normalized) -> 409
+PASS  invalid email -> 400
+PASS  short password -> 400
+PASS  unknown register field rejected -> 400
+
+=== Login, cookie flags, and CSRF boundary ===
+PASS  login unknown email -> generic 401
+PASS  login wrong password -> identical generic 401
+PASS  login with disallowed Origin -> 403
+PASS  login with unknown field -> 400
+PASS  owner login -> 200
+PASS  login returns user, null active organization, and 64-hex CSRF token
+PASS  session cookie is HttpOnly, SameSite=Lax, Path=/, 7-day Max-Age
+PASS  login cookie value is a UUID and matches session cookie jar
+PASS  GET /auth/me with session cookie -> 200
+PASS  me returns same CSRF token and user without password
+PASS  protected route without cookie -> 401
+PASS  protected route with unknown session -> 401
+PASS  protected route with malformed session id -> 401
+PASS  unsafe request without CSRF token -> 403
+PASS  unsafe request with wrong CSRF token -> 403
+PASS  unsafe request with disallowed Origin -> 403
+PASS  revoking unknown session id -> 404
+
+=== Login rotates existing session ===
+PASS  login carrying existing session cookie + CSRF -> 200
+PASS  login issues a new session id and CSRF token and clears the old cookie
+PASS  old session is revoked after login regeneration -> 401
+
+=== Session listing and revocation ===
+PASS  owner second session login -> 200
+PASS  second login yields distinct session and CSRF token
+PASS  GET /sessions -> 200
+PASS  GET /sessions lists both active sessions with one marked current
+PASS  session list entries include timestamps, expiry, and active org
+PASS  DELETE /sessions/:id revokes another owned session
+PASS  revoking another session reports currentSessionRevoked=false
+PASS  revoked second session is rejected -> 401
+PASS  session list now has only the current session
+PASS  revoking same session twice -> 404
+
+=== Password change rotates session, CSRF, and revokes other sessions ===
+PASS  owner third login for change-password test -> 200
+PASS  change-password with wrong current password -> 400
+PASS  change-password to the same password -> 400
+PASS  valid change-password -> 200
+PASS  change-password rotates session cookie and CSRF token
+PASS  pre-change cookie rejected -> 401
+PASS  all other sessions revoked by change-password -> 401
+PASS  rotated session works on /auth/me
+PASS  rotated session returns rotated CSRF token
+PASS  old CSRF token rejected on rotated session -> 403
+PASS  login with old password after change -> 401
+PASS  login with new password -> 200
+PASS  new password session sees both current sessions, with itself current
+PASS  DELETE own current session -> 200
+PASS  revoking current session reports currentSessionRevoked=true and clears cookie
+PASS  session revoked by itself is rejected -> 401
+PASS  only the original rotated session remains
+PASS  owner fourth login before revoke-all -> 200
+PASS  DELETE /sessions revokes all sessions -> 200
+PASS  revoke-all reports revokedCount=2 and clears cookie
+PASS  own session invalid after revoke-all -> 401
+PASS  other session invalid after revoke-all -> 401
+PASS  owner final login after revoke-all -> 200
+
+=== Other account logins and logout ===
+PASS  admin login -> 200
+PASS  admin session has distinct cookie, CSRF token, and null active org
+PASS  agent login -> 200
+PASS  agent session has distinct cookie, CSRF token, and null active org
+PASS  customer login -> 200
+PASS  customer session has distinct cookie, CSRF token, and null active org
+PASS  customer2 login -> 200
+PASS  customer2 session has distinct cookie, CSRF token, and null active org
+PASS  outsider login -> 200
+PASS  outsider session has distinct cookie, CSRF token, and null active org
+PASS  temporary customer2 login for logout test -> 200
+PASS  logout without CSRF token -> 403
+PASS  logout with disallowed Origin -> 403
+PASS  failed logout attempts leave the session intact
+PASS  valid logout -> 200
+PASS  logout returns message, clears cookie with Max-Age=0
+PASS  logged-out session rejected -> 401
+PASS  logout only revokes the current session, not sibling sessions
+
+Auth suite progress: passed=112 failed=0
+
+[throttle reset before organizations: removed 8 key(s)]
+
+=== CSRF enforcement and organization creation ===
+PASS  POST /organizations without CSRF token -> 403
+PASS  POST /organizations with wrong CSRF token -> 403
+PASS  POST /organizations with disallowed Origin -> 403
+PASS  organization with invalid timezone -> 400
+PASS  organization with too-short name -> 400
+PASS  nested unknown settings field rejected -> 400
+PASS  owner creates organization A without Origin header (non-browser client) -> 201
+PASS  organization A response has slug, OWNER role, and custom settings
+PASS  creating an organization sets it as the active organization in the session
+PASS  owner creates organization B -> 201
+PASS  organization B gets generated slug and default settings
+PASS  newest organization becomes active org
+PASS  GET /organizations -> 200
+PASS  owner sees both organizations with OWNER role
+
+=== Switching active organization ===
+PASS  switch with invalid organization id -> 400
+PASS  switch to nonexistent organization -> 404
+PASS  owner switches back to organization A -> 200
+PASS  switch response includes activeOrganizationId and organization record
+PASS  session active organization is A after switch
+
+=== Memberships and tenant access ===
+PASS  add admin to organization A -> 201
+PASS  admin membership has correct user, role, active flag, no departments
+PASS  add agent to organization A -> 201
+PASS  agent membership has correct user, role, active flag, no departments
+PASS  add customer to organization A -> 201
+PASS  customer membership has correct user, role, active flag, no departments
+PASS  add customer2 to organization A -> 201
+PASS  customer2 membership has correct user, role, active flag, no departments
+PASS  add outsider as AGENT to organization B -> 201
+PASS  outsider membership is scoped to organization B
+PASS  adding an existing member -> 409
+PASS  adding a non-existent user -> 404
+PASS  adding member with invalid role -> 400
+PASS  AGENT cannot add members -> 403
+PASS  CUSTOMER cannot add members -> 403
+PASS  ADMIN cannot grant OWNER role -> 403
+PASS  ADMIN cannot grant ADMIN role -> 403
+
+=== Switching member sessions into their organizations ===
+PASS  admin switches active organization to A -> 200
+PASS  admin session active org is A with role ADMIN
+PASS  agent switches active organization to A -> 200
+PASS  agent session active org is A with role AGENT
+PASS  customer switches active organization to A -> 200
+PASS  customer session active org is A with role CUSTOMER
+PASS  customer2 switches active organization to A -> 200
+PASS  customer2 session active org is A with role CUSTOMER
+PASS  outsider switches active organization to B -> 200
+PASS  customer cannot switch to an organization they do not belong to -> 403
+PASS  customer organization list only contains organization A with CUSTOMER role
+PASS  outsider organization list only contains organization B with AGENT role
+
+=== Member listing visibility ===
+PASS  OWNER lists organization A members -> 200
+PASS  organization A has five active members
+PASS  AGENT can list organization A members -> 200
+PASS  AGENT cannot list inactive members -> 403
+PASS  CUSTOMER cannot list members -> 403
+PASS  second CUSTOMER cannot list members -> 403
+PASS  outsider (org B agent) cannot list org A members -> 403
+PASS  outsider lists their own organization B members -> 200
+PASS  organization B members include owner and outsider only
+PASS  member list with invalid organization id -> 400
+PASS  member list for nonexistent organization -> 404
+
+=== Organization reads, updates, cache refresh, and RBAC ===
+PASS  CUSTOMER can read their organization -> 200
+PASS  organization read returns caller role and settings
+PASS  CUSTOMER cannot read a different organization -> 403
+PASS  outsider cannot read organization A -> 403
+PASS  CUSTOMER cannot update organization -> 403
+PASS  AGENT cannot update organization -> 403
+PASS  ADMIN updates organization description -> 200
+PASS  organization description updated
+PASS  ADMIN updates timezone -> 200
+PASS  settings update merges with existing prefix and default priority
+PASS  organization cache invalidated after update (customer sees new timezone)
+PASS  invalid timezone update -> 400
+PASS  invalid ticket prefix -> 400
+PASS  invalid default priority -> 400
+PASS  ADMIN cannot change organization status -> 403
+PASS  CUSTOMER cannot change organization status -> 403
+
+=== Role management and protection rules ===
+PASS  owner cannot change own role -> 400
+PASS  owner cannot remove own membership -> 400
+PASS  ADMIN cannot change OWNER role -> 403
+PASS  ADMIN cannot remove OWNER -> 403
+PASS  ADMIN cannot change own role -> 400
+PASS  ADMIN cannot promote AGENT to ADMIN -> 403
+PASS  AGENT cannot change member roles -> 403
+PASS  CUSTOMER cannot change member roles -> 403
+PASS  role change with invalid role -> 400
+PASS  ADMIN changes CUSTOMER to AGENT -> 200
+PASS  promoted member has AGENT role
+PASS  promoted customer immediately gains AGENT member-list access -> 200
+PASS  ADMIN changes AGENT back to CUSTOMER -> 200
+PASS  demoted member has CUSTOMER role
+PASS  demoted customer immediately loses member-list access -> 403
+PASS  role change for nonexistent member -> 404
+PASS  role change with invalid member id -> 400
+
+[throttle reset before catalog: removed 11 key(s)]
+
+=== Departments ===
+PASS  CUSTOMER lists departments on empty organization -> 200
+PASS  empty department list returns empty array
+PASS  AGENT cannot create department -> 403
+PASS  CUSTOMER cannot create department -> 403
+PASS  OWNER creates Technical Support department -> 201
+PASS  department response has id, org, name, description, active flag, empty agents
+PASS  ADMIN creates Billing department -> 201
+PASS  billing department defaults description to empty string and is active
+PASS  duplicate department name (case-insensitive) -> 409
+PASS  department name too short -> 400
+PASS  unknown department field rejected -> 400
+PASS  department list cache invalidated after creates (customer sees both)
+PASS  CUSTOMER reads active department by id -> 200
+PASS  department detail includes empty agentIds
+PASS  department get with invalid id -> 400
+PASS  department get for nonexistent id -> 404
+PASS  AGENT cannot update department -> 403
+PASS  CUSTOMER cannot update department -> 403
+PASS  OWNER updates department description -> 200
+PASS  department description updated while name unchanged
+PASS  department item cache invalidated after update
+PASS  renaming department to existing name (case-insensitive) -> 409
+PASS  OWNER deactivates Technical Support -> 200
+PASS  department marked inactive
+PASS  CUSTOMER gets 404 for inactive department by id
+PASS  active department list excludes inactive department (cache invalidated)
+PASS  CUSTOMER cannot request includeInactive -> 403
+PASS  AGENT includeInactive=true sees both active and inactive departments
+PASS  cannot assign agents to inactive department -> 400
+PASS  department status with non-boolean -> 400
+PASS  OWNER reactivates Technical Support -> 200
+PASS  department active again
+PASS  reactivated department returns to active list
+
+=== Department agent assignment ===
+PASS  OWNER assigns agent to Technical Support -> 200
+PASS  department response lists assigned agent user id
+PASS  ADMIN assigns admin user to Billing -> 200
+PASS  billing department lists admin as agent
+PASS  membership.departmentIds reflects department assignments
+PASS  department item cache invalidated after agent assignment
+PASS  assigning a CUSTOMER as department agent -> 400
+PASS  assigning nonexistent user as department agent -> 400
+PASS  assigning malformed agent id -> 400
+PASS  duplicate agent ids rejected -> 400
+PASS  AGENT cannot change department agent assignments -> 403
+PASS  ADMIN clears Billing agent list with empty array -> 200
+PASS  billing agentIds empty after clear
+PASS  ADMIN restores admin in Billing -> 200
+PASS  billing agentIds restored
+
+=== Categories ===
+PASS  CUSTOMER lists categories on empty organization -> 200
+PASS  empty category list returns empty array
+PASS  AGENT cannot create category -> 403
+PASS  CUSTOMER cannot create category -> 403
+PASS  OWNER creates Bug category -> 201
+PASS  category response has id, org, name, description, active flag
+PASS  ADMIN creates Billing category -> 201
+PASS  billing category has empty description default and active flag
+PASS  duplicate category name (case-insensitive) -> 409
+PASS  category name too short -> 400
+PASS  category list cache invalidated after creates (customer sees both)
+PASS  CUSTOMER reads active category by id -> 200
+PASS  category get with invalid id -> 400
+PASS  category get for nonexistent id -> 404
+PASS  AGENT cannot update category -> 403
+PASS  OWNER updates category description -> 200
+PASS  category description updated
+PASS  category item cache invalidated after update
+PASS  renaming category to existing name (case-insensitive) -> 409
+PASS  OWNER deactivates Billing category -> 200
+PASS  category marked inactive
+PASS  CUSTOMER gets 404 for inactive category by id
+PASS  active category list excludes inactive category (cache invalidated)
+PASS  CUSTOMER cannot request inactive categories -> 403
+PASS  AGENT includeInactive=true sees both categories
+PASS  category status with non-boolean -> 400
+PASS  OWNER reactivates Billing category -> 200
+PASS  reactivated category returns to active list
+
+[throttle reset before tickets: removed 12 key(s)]
+
+=== Ticket creation, numbering, defaults, and validation ===
+PASS  CUSTOMER creates own ticket -> 201
+PASS  ticket 1 gets sequential number ACM-000001, OPEN status, org default priority
+PASS  CUSTOMER-created ticket uses caller as customer and creator, tags normalized
+PASS  AGENT creates ticket for another customer with assignment -> 201
+PASS  ticket 2 increments sequence, sets creator/customer/assignee, dedupes tags
+PASS  CUSTOMER cannot create ticket for another customer -> 403
+PASS  CUSTOMER cannot set assignedAgentId -> 403
+PASS  agent creating ticket for non-member customer -> 400
+PASS  ticket with nonexistent department -> 400
+PASS  ticket with nonexistent category -> 400
+PASS  ticket title too short -> 400
+PASS  unknown field on ticket create rejected -> 400
+
+=== Ticket reads, tenant isolation, and customer scoping ===
+PASS  CUSTOMER gets own ticket -> 200
+PASS  ticket get returns full ticket DTO
+PASS  CUSTOMER gets 404 for another customer ticket -> 404
+PASS  second CUSTOMER gets ticket where they are customer -> 200
+PASS  second CUSTOMER gets 404 for first customer ticket -> 404
+PASS  AGENT gets any tenant ticket -> 200
+PASS  outsider from another tenant gets 404 -> 404
+PASS  ticket get with malformed id -> 400
+PASS  ticket get for nonexistent ticket -> 404
+PASS  CUSTOMER cannot update ticket (no ticket:update permission) -> 403
+PASS  CUSTOMER cannot assign ticket -> 403
+PASS  CUSTOMER cannot change ticket status -> 403
+PASS  CUSTOMER cannot delete ticket -> 403
+PASS  CUSTOMER cannot restore ticket -> 403
+PASS  outsider PATCH on another tenant ticket -> 404
+
+=== Ticket update, optimistic concurrency, assignment, and department consistency ===
+PASS  AGENT updates ticket fields with current version -> 200
+PASS  ticket update increments version to 1 and normalizes tags
+PASS  stale version update -> 409 version conflict
+PASS  ticket update without version -> 400
+PASS  ticket update with negative version -> 400
+PASS  assigning admin who is not in ticket department -> 400
+PASS  assigning a CUSTOMER user as agent -> 400
+PASS  assign with malformed agent id -> 400
+PASS  AGENT assigns ticket to agent in department -> 200
+PASS  assignment sets agent and increments version to 2
+PASS  assigning same agent with current version is a no-op 200
+PASS  no-op assignment does not increment version
+PASS  stale version assignment -> 409
+PASS  unassign with null agent -> 200
+PASS  unassign clears assignedAgentId and increments version to 3
+PASS  AGENT moves unassigned ticket to Billing -> 200
+PASS  department/category moved and version incremented to 4
+PASS  assign admin who belongs to Billing -> 200
+PASS  admin assigned and version incremented to 5
+PASS  moving ticket to department where assignee is not an agent -> 400
+PASS  unassign before moving back -> 200
+PASS  move ticket back to Technical Support -> 200
+PASS  ticket back in tech/bug at version 7
+PASS  assign agent after moving back -> 200
+PASS  ticket assigned to agent at version 8
+PASS  concurrent updates with same version: exactly one 200 and one 409
+PASS  winner persisted version 9 and winning priority
+
+=== Ticket listing, filtering, sorting, pagination, and full-text search ===
+PASS  AGENT lists tickets -> paginated 200
+PASS  paginated shape and total of two tickets
+PASS  CUSTOMER list only includes their own ticket
+PASS  second CUSTOMER list only includes ticket 2
+PASS  CUSTOMER filtering by another customerId -> 403
+PASS  AGENT filtering by customerId returns matching ticket
+PASS  ticket filter status=OPEN returns 2
+PASS  ticket filter priority=URGENT returns 1
+PASS  ticket filter departmentId=6b2d7d939b41e1f47403242c returns 1
+PASS  ticket filter categoryId=6b2d7d949b41e1f47403243a returns 1
+PASS  ticket filter assignedAgentId=6b2d7d8e9b41e1f474032413 returns 1
+PASS  ticket filter ticketNumber=ACM-000002 returns 1
+PASS  ticket filter tag=BILLING returns 1
+PASS  ticket sorting by ticketNumber asc/desc works
+PASS  invalid sortBy field -> 400
+PASS  ticket pagination page 1 and page 2 flags are correct
+PASS  page=0 rejected -> 400
+PASS  limit=101 rejected -> 400
+PASS  non-numeric page rejected -> 400
+PASS  full-text search "invoice" matches ticket 2
+PASS  full-text search "zebra" matches updated ticket 1 description
+PASS  full-text search matches normalized ticket tag
+PASS  full-text search with no match returns empty page
+PASS  full-text search remains scoped to CUSTOMER own tickets
+PASS  AGENT cannot request includeDeleted -> 403
+PASS  ADMIN can request includeDeleted -> 200
+PASS  includeDeleted=true currently still returns two active tickets
+PASS  invalid status filter -> 400
+PASS  non-boolean includeDeleted rejected -> 400
+PASS  ticket audit entries were recorded for creates/updates/assignments
+
+[throttle reset before ticket lifecycle: removed 9 key(s)]
+
+=== Ticket status lifecycle and transitions ===
+PASS  ticket 1 starts lifecycle section at OPEN version 9
+PASS  changing status to the current status -> 400
+PASS  status change with invalid enum -> 400
+PASS  status change without version -> 400
+PASS  stale version status change -> 409
+PASS  OPEN -> IN_PROGRESS -> 200
+PASS  ticket 1 IN_PROGRESS at version 10 with no resolution timestamps yet
+PASS  IN_PROGRESS -> IN_PROGRESS rejected -> 400
+PASS  IN_PROGRESS -> REOPENED invalid transition -> 400
+PASS  stale version on IN_PROGRESS -> RESOLVED -> 409
+PASS  IN_PROGRESS -> RESOLVED -> 200
+PASS  RESOLVED sets resolvedAt, clears closedAt, version 11
+PASS  RESOLVED -> IN_PROGRESS invalid transition -> 400
+PASS  RESOLVED -> REOPENED -> 200
+PASS  REOPENED sets reopenedAt and clears resolvedAt/closedAt, version 12
+PASS  REOPENED -> CLOSED -> 200
+PASS  CLOSED sets closedAt and resolvedAt fallback, version 13
+PASS  CLOSED -> OPEN invalid transition -> 400
+PASS  CLOSED -> REOPENED -> 200
+PASS  reopening from CLOSED clears resolution and close timestamps, version 14
+PASS  REOPENED -> IN_PROGRESS -> 200
+PASS  ticket 1 final IN_PROGRESS at version 15 with reopenedAt retained
+PASS  ADMIN resolves ticket 2 -> 200
+PASS  ticket 2 RESOLVED at version 1
+PASS  ADMIN closes resolved ticket 2 -> 200
+PASS  ticket 2 CLOSED at version 2 keeps original resolvedAt and sets closedAt
+PASS  ticket 2 CLOSED -> OPEN invalid -> 400
+PASS  ticket 2 CLOSED -> REOPENED -> 200
+PASS  ticket 2 REOPENED at version 3 clears timestamps
+PASS  ticket 2 resolved again and closed final -> 200
+PASS  ticket 2 final CLOSED at version 5 with fresh resolution timestamps
+
+=== Soft delete and restore ===
+PASS  AGENT creates ticket 3 for first customer -> 201
+PASS  ticket 3 gets ACM-000003, creator agent, customer first customer, priority LOW
+PASS  AGENT cannot soft delete ticket -> 403
+PASS  ADMIN soft deletes ticket 3 -> 200
+PASS  delete response includes message and ticket id
+PASS  soft-deleted ticket get -> 404
+PASS  soft-deleted ticket invisible to customer -> 404
+PASS  deleting already soft-deleted ticket -> 404
+PASS  default ticket list excludes soft-deleted ticket
+PASS  ADMIN includeDeleted=true list shows ticket 3 with deletedAt and deletedBy
+PASS  CUSTOMER list excludes their soft-deleted ticket
+PASS  AGENT cannot restore ticket -> 403
+PASS  ADMIN restores ticket 3 -> 200
+PASS  restored ticket clears deletion fields and advances version to 2
+PASS  restoring active ticket -> 400
+PASS  restoring nonexistent ticket -> 404
+PASS  restoring malformed ticket id -> 400
+PASS  CUSTOMER sees restored ticket again
+
+=== Bulk assignment ===
+PASS  create ticket 4 -> 201
+PASS  create ticket 5 -> 201
+PASS  tickets 4 and 5 get sequential numbers ACM-000004 and ACM-000005
+PASS  CUSTOMER cannot bulk assign -> 403
+PASS  AGENT bulk assigns both tickets to self -> 200
+PASS  bulk assign reports matched=2, modified=2, assignedAgentId
+PASS  bulk assignment persisted assignee and incremented each version to 1
+PASS  AGENT bulk unassigns both tickets -> 200
+PASS  bulk unassign reports matched=2, modified=2, assignedAgentId null
+PASS  bulk unassignment persisted and incremented versions to 2
+PASS  bulk assign to CUSTOMER user rejected before updates -> 400
+PASS  bulk assign with missing ticket rejected atomically -> 404
+PASS  failed bulk assign leaves target ticket untouched
+PASS  bulk assign with malformed ticket id -> 400
+PASS  bulk assign without assignedAgentId -> 400
+PASS  bulk assign with empty ticketIds -> 400
+PASS  bulk assign with more than 100 ticketIds -> 400
+PASS  ADMIN soft deletes ticket 4 before bulk assign test
+PASS  bulk assign including soft-deleted ticket -> 404
+PASS  failed bulk assign with deleted ticket leaves ticket 5 unchanged
+PASS  ADMIN restores ticket 4 after bulk test -> 200
+PASS  restored ticket 4 at version 4, unassigned and OPEN
+PASS  ticket audit trail includes created, updated, assigned, status, deleted, restored
+
+[throttle reset before comments: removed 8 key(s)]
+
+=== Comment creation and internal notes ===
+PASS  AGENT adds public comment to ticket 1 -> 201
+PASS  comment response has id, org, ticket, author, body, flags, timestamps
+PASS  AGENT adds internal note -> 201
+PASS  agent internal note flagged isInternal=true
+PASS  ADMIN adds internal note -> 201
+PASS  admin internal note authored by admin
+PASS  CUSTOMER adds public comment to own ticket -> 201
+PASS  customer comment is public and authored by customer
+PASS  CUSTOMER cannot create internal note -> 403
+PASS  blank comment body rejected -> 400
+PASS  comment body over 5000 chars -> 400
+PASS  unknown comment field rejected -> 400
+PASS  CUSTOMER cannot comment on another customer ticket -> 404
+PASS  second CUSTOMER cannot comment on ticket 1 -> 404
+PASS  outsider cannot comment on another tenant ticket -> 404
+PASS  second CUSTOMER comments on own ticket 2 -> 201
+
+=== Comment listing, internal note hiding, and pagination ===
+PASS  CUSTOMER lists comments on own ticket -> 200
+PASS  CUSTOMER list contains only public comments (2) and hides internal notes
+PASS  comment pagination counts only visible comments
+PASS  AGENT lists comments including internal notes -> 200
+PASS  AGENT list has 4 comments in chronological order including both internal notes
+PASS  AGENT comment pagination page 2 contains third and fourth comments
+PASS  second CUSTOMER sees own ticket 2 public comment
+PASS  second CUSTOMER cannot list comments on ticket 1 -> 404
+PASS  outsider cannot list comments for another tenant -> 404
+PASS  comment list for nonexistent ticket -> 404
+PASS  comment list with malformed ticket id -> 400
+
+=== Comment editing, IDOR, soft delete, and moderation ===
+PASS  CUSTOMER gets 404 when updating internal note by id -> 404
+PASS  CUSTOMER gets 404 when deleting internal note by id -> 404
+PASS  CUSTOMER cannot edit another author comment -> 403
+PASS  CUSTOMER edits own comment -> 200
+PASS  edited comment updates body, sets isEdited/editedAt, keeps author
+PASS  AGENT edits own comment -> 200
+PASS  agent comment edit recorded
+PASS  ADMIN cannot edit another author comment -> 403
+PASS  AGENT cannot edit customer comment -> 403
+PASS  AGENT cannot edit another author internal note -> 403
+PASS  AGENT cannot delete another author comment (not moderator) -> 403
+PASS  CUSTOMER soft deletes own comment -> 200
+PASS  delete comment response includes message and id
+PASS  deleting already deleted comment -> 404
+PASS  editing deleted comment -> 404
+PASS  CUSTOMER list excludes soft-deleted comment (1 public left)
+PASS  ADMIN moderates and deletes agent comment -> 200
+PASS  ADMIN deletes own internal note -> 200
+PASS  only surviving internal note remains visible to agent on ticket 1
+PASS  customer sees zero comments on ticket 1 after public comments removed
+PASS  AGENT adds internal note to ticket 2 -> 201
+PASS  second CUSTOMER still cannot see ticket 2 internal note
+PASS  ADMIN moderates and deletes second customer public comment -> 200
+PASS  second CUSTOMER sees no comments on ticket 2 (public deleted, internal hidden)
+PASS  AGENT sees ticket 2 internal note only
+PASS  comment edit with malformed id -> 400
+PASS  comment delete with malformed id -> 400
+PASS  comment edit for nonexistent id -> 404
+PASS  comment delete for nonexistent id -> 404
+
+[throttle reset before analytics: removed 4 key(s)]
+
+=== Analytics authorization and query validation ===
+PASS  CUSTOMER denied /api/v1/analytics/overview -> 403
+PASS  CUSTOMER denied /api/v1/analytics/agents -> 403
+PASS  CUSTOMER denied /api/v1/analytics/departments -> 403
+PASS  AGENT can read analytics overview -> 200
+PASS  analytics days=0 rejected -> 400
+PASS  analytics days=91 rejected -> 400
+PASS  analytics days=abc rejected -> 400
+PASS  analytics unknown query param rejected -> 400
+PASS  analytics overview?days=30 -> 200
+PASS  days=30 returns 30 consecutive UTC daily trend buckets
+
+=== Analytics overview, agents, and departments baseline ===
+PASS  OWNER reads analytics overview -> 200
+PASS  overview totals: 5 active, 0 deleted, 3 open, 1 in progress, 1 closed
+PASS  overview distributions sum to active totals with correct counts
+PASS  overview resolution stats count ticket 2 and include resolution time
+PASS  overview dailyTrends defaults to 7 buckets with 5 created and 1 resolved
+PASS  overview generatedAt is a valid timestamp
+PASS  ADMIN reads cached analytics overview -> 200
+PASS  cached overview response is identical (same generatedAt)
+PASS  OWNER reads agent analytics -> 200
+PASS  agent analytics has 3 unassigned tickets and buckets for agent + admin
+PASS  admin workload bucket reflects closed ticket 2 with resolution time
+PASS  OWNER reads department analytics -> 200
+PASS  department analytics: tech total 4 (3 open, 1 in progress), billing total 1 closed
+
+=== Analytics cache invalidation after ticket mutations ===
+PASS  AGENT creates ticket 6 for analytics cache test -> 201
+PASS  ticket 6 gets next sequence ACM-000006 with OPEN/MEDIUM/version 0
+PASS  overview after ticket create -> 200
+PASS  overview cache invalidated by create: totals and MEDIUM priority updated
+PASS  agent analytics cache invalidated by create: unassignedTickets=4
+PASS  department analytics cache invalidated by create: tech total=5 open=4
+PASS  ADMIN soft deletes ticket 6 -> 200
+PASS  overview cache invalidated by delete: deletedTickets=1 active=5 open=3
+PASS  deleted ticket excluded from agent and department workload caches
+PASS  ADMIN restores ticket 6 -> 200
+PASS  restored ticket 6 clears deletion and increments version to 2
+PASS  overview/agent caches invalidated by restore: active=6 deleted=0 unassigned=4
+
+=== Analytics cache invalidation after department status changes ===
+PASS  overview available before department status change -> 200
+PASS  OWNER deactivates Technical Support for analytics test -> 200
+PASS  department marked inactive
+PASS  department analytics cache invalidated: tech row shows isActive=false and still counts tickets
+PASS  customer active department list excludes inactive Technical Support
+PASS  OWNER reactivates Technical Support -> 200
+PASS  department analytics cache reacts to reactivation and customer list returns both departments
+
+[throttle reset before audit: removed 8 key(s)]
+
+=== Audit log authorization ===
+PASS  OWNER lists audit logs -> 200
+PASS  audit list is paginated and non-empty
+PASS  audit entries expose safe expected fields and belong to organization A
+PASS  ADMIN lists audit logs -> 200
+PASS  admin audit pagination limit=5 returns five records and next page flag
+PASS  AGENT cannot list audit logs -> 403
+PASS  CUSTOMER cannot list audit logs -> 403
+PASS  outsider AGENT cannot list org B audit logs -> 403
+
+=== Audit filters and pagination ===
+PASS  filter audit logs by action=ticket.created -> 200
+PASS  ticket.created filter returns exactly 6 ticket creations matching ACM-000001..6
+PASS  filter audit logs by resourceType=comment action=comment.moderated_delete -> 200
+PASS  comment moderation filter includes both admin-moderated comment ids
+PASS  filter audit logs by ticket resourceId -> 200
+PASS  ticket 1 audit trail is non-empty and every entry matches ticket 1
+PASS  filter audit logs by actorId + resourceType=ticket -> 200
+PASS  admin ticket audit entries all match actor and include status/delete/restore actions
+PASS  filter audit logs by from/to range -> 200
+PASS  recent from/to range returns all audit entries
+PASS  future from filter returns zero entries
+PASS  past to filter returns zero entries
+PASS  invalid from date -> 400
+PASS  invalid actorId filter -> 400
+PASS  audit limit over max -> 400
+PASS  unknown audit query param rejected -> 400
+PASS  audit pagination page 1 and page 2 return distinct ordered entries
+PASS  last audit page has no next page
+
+=== Audit log immutability endpoints ===
+PASS  POST /audit-logs has no write endpoint -> 404
+PASS  PATCH /audit-logs/:id has no update endpoint -> 404
+PASS  DELETE /audit-logs/:id has no delete endpoint -> 404
+PASS  DELETE /audit-logs has no delete endpoint -> 404
+PASS  audit entries remain readable and unchanged after attempted mutations
+
+=== Audit tenant isolation in organization B ===
+PASS  owner switches active organization to B for audit isolation -> 200
+PASS  OWNER lists organization B audit logs -> 200
+PASS  organization B audit log contains only its own creation and member addition
+PASS  organization B audit log has no ticket audit records from organization A
+PASS  owner switches active organization back to A -> 200
+PASS  owner session active organization restored to A
+
+[throttle reset before tenant isolation: removed 3 key(s)]
+
+=== Tenant isolation while owner is active in organization B ===
+PASS  owner switches active organization to B -> 200
+PASS  owner session activeOrganizationId is B
+PASS  OWNER lists tickets in organization B -> 200
+PASS  organization B ticket list is empty
+PASS  organization A ticket is 404 while active organization is B
+PASS  organization B department and category lists are empty
+PASS  organization A department is 404 while active organization is B
+PASS  OWNER reads analytics overview for organization B -> 200
+PASS  organization B analytics overview is all zeros with 7 daily buckets
+PASS  organization B agent and department analytics are empty
+PASS  organization B audit log does not expose organization A records
+PASS  creating ticket in B with organization A department -> 400
+PASS  outsider AGENT active in B sees an empty ticket list
+PASS  owner switches active organization back to A -> 200
+PASS  owner returns to organization A and sees six active tickets
+
+=== Organization deactivation blocks tenant routes for all members ===
+PASS  OWNER deactivates organization B -> 200
+PASS  organization B is marked inactive
+PASS  outsider active in deactivated B gets 403 on /api/v1/tickets
+PASS  outsider active in deactivated B gets 403 on /api/v1/departments
+PASS  outsider active in deactivated B gets 403 on /api/v1/categories
+PASS  outsider active in deactivated B gets 403 on /api/v1/analytics/overview
+PASS  deactivated organization does not destroy the outsider session
+PASS  outsider organization list still includes inactive B with AGENT role
+PASS  outsider cannot switch to inactive organization B -> 403
+PASS  OWNER reactivates organization B -> 200
+PASS  organization B active again
+PASS  tenant routes work again for outsider after organization reactivation
+
+=== Membership removal clears active organization and departments ===
+PASS  OWNER deactivates outsider membership in B -> 200
+PASS  outsider membership response is inactive with deactivatedAt and cleared departments
+PASS  outsider session activeOrganizationId is cleared after membership removal
+PASS  outsider without active organization gets 403 on tenant route
+PASS  outsider organization list is empty after membership removal
+PASS  removed outsider cannot list organization B members -> 403
+PASS  removed outsider cannot switch to organization B -> 403
+PASS  organization B active member list excludes removed outsider while includeInactive shows them inactive
+PASS  OWNER re-adds outsider to B (reactivates membership) -> 201
+PASS  re-added outsider membership is reactivated with supplied role and no departments
+PASS  re-added outsider switches to organization B -> 200
+PASS  re-added outsider has active organization B in session
+
+=== Agent membership removal clears department assignments and session tenant ===
+PASS  agent is listed in Technical Support before membership removal
+PASS  OWNER deactivates agent membership in A -> 200
+PASS  agent membership deactivation clears department assignments
+PASS  agent session activeOrganizationId is cleared after removal
+PASS  removed agent gets 403 No active organization on tickets -> 403
+PASS  removed agent organization list is empty
+PASS  active department agent list no longer includes removed agent
+PASS  organization A active member list has 4 and includeInactive has 5 with agent inactive
+PASS  OWNER re-adds agent with role ADMIN -> 201
+PASS  reactivated agent membership takes supplied ADMIN role and resets departments
+PASS  re-added agent switches active organization to A -> 200
+PASS  re-added agent session active organization is A
+PASS  re-added agent (now ADMIN) can list six tickets again
+PASS  reactivated membership does not regain previous department assignments automatically
+
+=== Cross-tenant access and audit records after membership lifecycle ===
+PASS  outsider in B gets 404 for organization A ticket -> 404
+PASS  outsider in B gets 404 for organization A department -> 404
+PASS  outsider in B gets 404 for organization A category -> 404
+PASS  outsider in B cannot list organization A members -> 403
+PASS  outsider in B cannot read organization A -> 403
+PASS  outsider analytics in B remain zero after reactivation
+PASS  OWNER reads membership.deactivated audit logs in A -> 200
+PASS  organization A audit log records agent membership deactivation by owner
+PASS  OWNER reads membership.reactivated audit logs in A -> 200
+PASS  organization A audit log records agent reactivation with new ADMIN role
+PASS  owner switches to B for lifecycle audit verification -> 200
+PASS  organization B audit log records its org/status lifecycle and member add/deactivate/reactivate
+PASS  organization B outsider membership audit filter returns added/deactivated/reactivated
+PASS  organization B deactivation audit shows role and active flag transition
+PASS  owner switches active organization back to A -> 200
+PASS  owner finishes tenant suite active in organization A
+
+[throttle reset before rate limit: removed 19 key(s)]
+
+=== Login rate limiting (last suite; blocks login for 60 seconds) ===
+PASS  login attempt 1 before limit returns generic 401
+PASS  login attempt 2 before limit returns generic 401
+PASS  login attempt 3 before limit returns generic 401
+PASS  login attempt 4 before limit returns generic 401
+PASS  login attempt 5 before limit returns generic 401
+PASS  login attempt 6 before limit returns generic 401
+PASS  login attempt 7 before limit returns generic 401
+PASS  login attempt 8 before limit returns generic 401
+PASS  login attempt 9 before limit returns generic 401
+PASS  login attempt 10 before limit returns generic 401
+PASS  login attempt 11 before limit returns generic 401
+PASS  login attempt 12 before limit returns generic 401
+PASS  login attempt 13 before limit returns generic 401
+PASS  login attempt 14 before limit returns generic 401
+PASS  login attempt 15 before limit returns generic 401
+PASS  login attempt 16 before limit returns generic 401
+PASS  login attempt 17 before limit returns generic 401
+PASS  login attempt 18 before limit returns generic 401
+PASS  login attempt 19 before limit returns generic 401
+PASS  login attempt 20 before limit returns generic 401
+PASS  login limiter blocks the 21st request in the 60s window with 429
+PASS  rate-limited login returns standard error envelope 429
+PASS  rate-limit error message mentions too many requests
+PASS  correct credentials are also blocked while login rate limit is active
+PASS  subsequent login request remains blocked during block window -> 429
+PASS  health readiness is unaffected while login route is blocked
+
+=== Verification summary ===
+Checks passed: 666; failed: 0; total: 666
