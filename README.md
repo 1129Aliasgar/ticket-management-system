@@ -1,132 +1,131 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# ticket
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Multi-tenant helpdesk/ticket-management backend built with NestJS 12, MongoDB/Mongoose, and Redis.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Business routes live under `/api/v1`. Authentication uses server-side Redis sessions delivered through HttpOnly cookies (no JWT), with CSRF protection, role-based access control, tenant isolation, analytics, and an append-only audit trail.
 
-## Description
+## Features
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- Email/password authentication with Argon2id hashing
+- Opaque Redis sessions: rotation, sliding expiry, listing, revocation, logout, and password-change revocation
+- CSRF protection using a session-bound token plus Origin/Referer validation
+- Multi-tenant organizations with active-organization switching and membership roles (`OWNER`, `ADMIN`, `AGENT`, `CUSTOMER`)
+- Departments with agent assignment, ticket categories, and organization-scoped settings
+- Tickets: per-organization numbering, filtering, full-text search, sorting, pagination, optimistic concurrency, assignment, lifecycle transitions, soft delete/restore, and bulk assignment
+- Comments and internal notes with customer isolation and moderation
+- Aggregation-based analytics with tenant-scoped Redis caching
+- Read-only audit log API for owners/admins
+- Redis-backed rate limiting, structured Pino logging, health probes, and Swagger/OpenAPI
+- Standard success and error response envelopes with request IDs
 
-## Project setup
+## Requirements
 
-```bash
-$ pnpm install
-```
+- Node.js 24+ and pnpm 11+
+- MongoDB 8 (standalone is sufficient)
+- Redis 7
 
-## Compile and run the project
+## Quick start
 
 ```bash
-# development
-$ pnpm run start
-
-# watch mode
-$ pnpm run start:dev
-
-# production mode
-$ pnpm run start:prod
+pnpm install
+cp .env.example .env
+# Edit .env with your MongoDB/Redis connection details
+pnpm build
+pnpm start:prod
 ```
 
-## Run tests
+The app listens on `PORT` (default `3000`; `5000` is used by the verification scripts and Postman collection defaults).
+
+Health checks:
+
+- `GET http://localhost:5000/health/live`
+- `GET http://localhost:5000/health/ready`
+
+## Environment
+
+Copy `.env.example` to `.env` and adjust values as needed. Do not commit `.env`.
+
+| Variable | Description | Default / example |
+| --- | --- | --- |
+| `NODE_ENV` | Runtime environment | `development` |
+| `PORT` | HTTP port | `5000` |
+| `APP_NAME` | Service name used in logs | `resolve-api` |
+| `MONGODB_URI` | MongoDB connection URI | `mongodb://localhost:27017/resolve` |
+| `REDIS_HOST`, `REDIS_PORT` | Redis connection | `localhost`, `6379` |
+| `LOG_LEVEL` | Pino log level | `debug` |
+| `BODY_LIMIT` | JSON/urlencoded body size limit | `1mb` |
+| `CORS_ORIGINS` | Comma-separated allowed origins | `http://localhost:3000` |
+| `SESSION_COOKIE_NAME` | Session cookie name | `resolve_sid` |
+| `SESSION_TTL_SECONDS` | Session lifetime (`60`–`2592000`) | `604800` |
+| `COOKIE_SECURE` | Add `Secure` to the session cookie | `false` locally, defaults to `true` in production |
+| `COOKIE_SAME_SITE` | `lax`, `strict`, or `none` | `lax` |
+| `CACHE_TTL_SECONDS` | Default response cache TTL (`1`–`3600`) | `60` |
+| `SWAGGER_ENABLED` | Serve Swagger/OpenAPI routes | `true` |
+
+## API documentation
+
+With the app running and Swagger enabled:
+
+- Swagger UI: `http://localhost:5000/docs`
+- OpenAPI JSON: `http://localhost:5000/docs-json`
+- OpenAPI YAML: `http://localhost:5000/docs-yaml`
+
+The current OpenAPI document exposes 35 paths, 48 operations, and 56 schemas. Protected operations use the `resolve_sid` cookie; unsafe methods also require the `X-CSRF-Token` header returned by login or `GET /api/v1/auth/me`.
+
+## Postman
+
+Import [`postman/ticket-api.postman_collection.json`](./postman/ticket-api.postman_collection.json) into Postman (v2.1 collection).
+
+- Set `baseUrl` (default `http://localhost:5000`) and `origin` (default `http://localhost:3000`, must be allowed by `CORS_ORIGINS`).
+- Use a fresh database or change the bootstrap emails/passwords in collection variables.
+- The collection's pre-request script attaches `Origin` and `X-CSRF-Token` automatically; login responses update the CSRF variable.
+- Requests cover all 48 documented operations plus health, OpenAPI, and error examples.
+
+## Verification
+
+The verification runner exercises the live HTTP API and inspects resulting state through API responses. It expects a running server and a dedicated verification database/Redis namespace.
 
 ```bash
-# unit tests
-$ pnpm run test
+# Example against a dedicated verification database
+MONGODB_URI=mongodb://localhost:27017/ticket_verify PORT=5000 node dist/main.js
 
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
+# In another terminal
+node scripts/verify/run.mjs
 ```
 
-## Deployment
+Final verified result: **666 passed, 0 failed, 666 total checks** across 11 suites. See the [verification report](./docs/verification-report.md) for environment details, per-suite counts, database/index evidence, and the full transcript in [`docs/verification-run.txt`](./docs/verification-run.txt).
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+The final rate-limit suite intentionally triggers a 60-second login block on the verification server; it expires automatically. Clearing only `resolve:rate-limit:*` in Redis resets that verification state.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Project structure
 
-```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+```text
+src/
+  common/        guards, decorators, RBAC, DTO helpers, response envelopes
+  config/        validated environment configuration
+  core/          database, Redis, sessions, cache, rate limiting, health, Swagger, logging
+  modules/       auth, users, organizations, departments, categories, tickets, comments, analytics, audit
+scripts/verify/  live API verification suites and runner
+docs/            architecture, schema, sessions/CSRF, caching, RBAC, security, limitations, verification
+postman/         Postman collection
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Documentation
 
-## Observability
+- [Architecture](./docs/architecture.md)
+- [Database schema and indexes](./docs/database-schema.md)
+- [Sessions, cookies, and CSRF](./docs/sessions-and-csrf.md)
+- [Cache strategy](./docs/cache-strategy.md)
+- [RBAC and access control](./docs/rbac.md)
+- [Verification report](./docs/verification-report.md)
+- [Security review](./docs/security-review.md)
+- [Limitations and scope](./docs/limitations.md)
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+## Deployment notes
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ pnpm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- Terminate TLS in front of the app and use `COOKIE_SECURE=true` in production.
+- Protect Redis and MongoDB with network isolation and authentication appropriate for your environment.
+- Redis stores sessions, CSRF tokens, cache entries, and rate-limit counters; Redis unavailability affects sessions and rate limiting.
+- Configure `CORS_ORIGINS` explicitly; wildcard origins are not used.
+- Multi-document transactions are not required or used (standalone MongoDB); see [Database schema and indexes](./docs/database-schema.md) for consistency mechanisms.
+- Out of scope: email, verification/password reset, AI features, file attachments, queues, WebSockets, real-time notifications, frontend, and external observability stacks.
