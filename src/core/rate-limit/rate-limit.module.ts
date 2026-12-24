@@ -21,7 +21,7 @@ import { RedisThrottlerStorageService } from './redis-throttler-storage.service.
           {
             name: 'default',
             ttl: seconds(60),
-            limit: 100,
+            limit: 300,
             blockDuration: seconds(60),
           },
         ],

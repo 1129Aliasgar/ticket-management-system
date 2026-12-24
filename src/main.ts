@@ -1,10 +1,12 @@
 import { NestFactory } from '@nestjs/core';
 import { NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
+import { ConfigType } from '@nestjs/config';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
+
 import { AppLogger } from './core/logger/logger.service.js';
 import { AppModule } from './app.module.js';
-import { ConfigType } from '@nestjs/config';
 import appConfig from './config/app.config.js';
-import { ValidationPipe } from '@nestjs/common';
+import { setupSwagger } from './core/swagger/swagger.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestNodeApplication>(
@@ -51,6 +53,17 @@ async function bootstrap() {
     limit: config.bodyLimit,
     extended: false,
   });
+
+  app.setGlobalPrefix('api/v1', {
+    exclude: [
+      { path: 'health/live', method: RequestMethod.GET },
+      { path: 'health/ready', method: RequestMethod.GET },
+    ],
+  });
+
+  if (config.swaggerEnabled) {
+    setupSwagger(app, config.sessionCookieName);
+  }
 
   await app.listen(config.port);
 }

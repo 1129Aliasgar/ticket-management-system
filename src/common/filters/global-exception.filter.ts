@@ -4,6 +4,7 @@ import type { ExceptionFilter, ArgumentsHost } from '@nestjs/common';
 
 import { HttpAdapterHost } from '@nestjs/core';
 
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 
 import { ContextService } from '../../core/context/context.service.js';
@@ -53,13 +54,26 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
+    const requestId =
+      this.contextService.getRequestId() ??
+      (typeof response.getHeader?.('X-Request-Id') === 'string'
+        ? (response.getHeader('X-Request-Id') as string)
+        : randomUUID());
+
+    if (typeof response.setHeader === 'function') {
+      response.setHeader('X-Request-Id', requestId);
+    }
+
+    const originalUrl = (request as IncomingMessage & { originalUrl?: string })
+      .originalUrl;
+
     const errorResponse: ErrorResponse = {
       success: false,
       statusCode,
       message,
       error,
-      requestId: this.contextService.getRequestId(),
-      path: request.url?.split('?')[0] ?? '',
+      requestId,
+      path: (originalUrl ?? request.url ?? '').split('?')[0],
       timestamp: new Date().toISOString(),
     };
 
